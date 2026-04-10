@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Right Guys - Reliable Receipt</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        :root {
+            --primary-blue: #0066cc;
+            --dark-blue: #004080;
+            --accent-green: #2ecc71;
+            --office-orange: #f39c12;
+        }
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #f4f7f6; padding: 15px; color: #333; margin: 0; }
+        .container { max-width: 500px; margin: 0 auto; }
+        
+        /* User Interface Form */
+        .form-card { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .input-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+        label { display: block; font-weight: 600; margin-bottom: 5px; font-size: 0.85rem; color: var(--dark-blue); }
+        input, select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 1rem; }
+        
+        .form-disclaimer { font-size: 0.75rem; color: #d63031; background: #fff5f5; padding: 10px; border: 1px solid #fab1a0; border-radius: 8px; margin-bottom: 15px; line-height: 1.3; }
+        
+        /* Signature Canvas */
+        #sig-wrapper { background: #fff; border: 2px dashed #bbb; border-radius: 8px; margin-bottom: 5px; }
+        #signature-pad { width: 100%; height: 150px; cursor: crosshair; touch-action: none; display: block; }
+        .clear-link { display: block; text-align: right; color: #e74c3c; font-size: 0.75rem; text-decoration: underline; cursor: pointer; margin-bottom: 15px; }
+
+        /* PDF Blueprint (Hides until needed) */
+        #pdf-blueprint { display: none; background: white; color: black; padding: 40px; width: 650px; }
+        .receipt-header { text-align: center; border-bottom: 2px solid var(--primary-blue); margin-bottom: 20px; padding-bottom: 15px; }
+        .line-item { display: flex; justify-content: space-between; margin-bottom: 8px; border-bottom: 1px dotted #ccc; padding-bottom: 3px; font-size: 1.1rem; }
+        .total-item { display: flex; justify-content: space-between; margin-top: 15px; font-weight: bold; font-size: 1.4rem; color: var(--primary-blue); border-top: 1px solid #eee; padding-top: 10px; }
+        .sig-image-final { max-width: 300px; border-bottom: 1px solid #000; margin-top: 10px; }
+        
+        /* Buttons */
+        .btn { width: 100%; border: none; padding: 16px; border-radius: 12px; font-size: 1.1rem; font-weight: bold; cursor: pointer; margin-top: 10px; }
+        .btn-cust { background: var(--accent-green); color: white; }
+        .btn-off { background: var(--office-orange); color: white; font-size: 0.9rem; }
+        #loader { display: none; text-align: center; font-weight: bold; color: var(--primary-blue); padding: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="form-card">
+        <h2 style="text-align:center; color: var(--primary-blue); margin: 0 0 15px 0;">Customer/Office Receipt</h2>
+        
+        <div class="input-row">
+            <div><label>First Name</label><input type="text" id="fName" oninput="sync()"></div>
+            <div><label>Last Name</label><input type="text" id="lName" oninput="sync()"></div>
+        </div>
+
+        <div class="input-row">
+            <div>
+                <label>Bag Size</label>
+                <select id="bagSize" onchange="sync()">
+                    <option value="10">Small (~10 lbs)</option>
+                    <option value="20" selected>Standard (~20 lbs)</option>
+                    <option value="35">Large (~35 lbs)</option>
+                    <option value="50">X-Large (~50 lbs)</option>
+                </select>
+            </div>
+            <div><label>Weight (lbs)</label><input type="number" id="weight" value="20" oninput="sync()"></div>
+        </div>
+
+        <label>Number of Bags</label>
+        <input type="number" id="bags" value="1" oninput="sync()" style="margin-bottom:15px;">
+
+        <div class="form-disclaimer">
+            <strong>Liability Release:</strong> By signing, I hold The Right Guys harmless for any loss or damage. We are not responsible for: 1) Items left in pockets. 2) Pre-existing damage. 3) Damage to delicate materials (silks, lace, sneakers). 4) Color bleeding or shrinkage.
+        </div>
+
+        <label>Customer Signature</label>
+        <div id="sig-wrapper">
+            <canvas id="signature-pad"></canvas>
+        </div>
+        <span class="clear-link" onclick="clearSig()">Clear Signature</span>
+
+        <div id="loader">Generating... Please wait</div>
+        
+        <button class="btn btn-cust" onclick="generate('Customer')">Download Customer Receipt</button>
+        <button class="btn btn-off" onclick="generate('Office')">Download Office Record</button>
+    </div>
+</div>
+
+<div id="pdf-blueprint">
+    <div class="receipt-header">
+        <h1 id="p-header-title" style="margin:0;">THE RIGHT GUYS</h1>
+        <p id="p-header-type" style="margin:5px 0; font-weight: bold;"></p>
+        <p id="p-date" style="font-size: 0.9rem; color: #555;"></p>
+    </div>
+    
+    <div class="line-item"><strong>Customer:</strong> <span id="p-name"></span></div>
+    <div class="line-item"><strong>Weight Captured:</strong> <span id="p-weight"></span></div>
+    <div class="line-item"><strong>Bags:</strong> <span id="p-bags"></span></div>
+    
+    <div id="price-section">
+        <div class="line-item"><span>Laundry ($2.50/lb)</span> <span id="p-cost"></span></div>
+        <div class="line-item"><span>Delivery Fee</span> <span>$25.00</span></div>
+        <div class="total-item"><span>Grand Total</span> <span id="p-total"></span></div>
+    </div>
+
+    <div id="office-legal-section" style="display:none; margin-top:20px; font-size: 0.8rem; background: #f9f9f9; padding: 15px;">
+        <strong>Legal Release:</strong> Customer acknowledges and holds The Right Guys harmless for items in pockets, pre-existing damage, or issues with delicate materials (silks/sneakers).
+    </div>
+
+    <div id="sig-section" style="display:none; margin-top:30px;">
+        <p><strong>Authenticated Signature:</strong></p>
+        <img id="p-sig-img" class="sig-image-final" src="">
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('signature-pad');
+    const ctx = canvas.getContext('2d');
+    let drawing = false;
+
+    function initCanvas() {
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = rect.width;
+        canvas.height = rect.height;
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#000';
+    }
+    window.onload = initCanvas;
+
+    const start = (e) => { drawing = true; ctx.beginPath(); move(e); };
+    const end = () => { drawing = false; };
+    const move = (e) => {
+        if(!drawing) return;
+        const ev = e.touches ? e.touches[0] : e;
+        const rect = canvas.getBoundingClientRect();
+        ctx.lineTo(ev.clientX - rect.left, ev.clientY - rect.top);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(ev.clientX - rect.left, ev.clientY - rect.top);
+    };
+
+    canvas.addEventListener('mousedown', start);
+    canvas.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', end);
+    canvas.addEventListener('touchstart', (e) => { e.preventDefault(); start(e); });
+    canvas.addEventListener('touchmove', (e) => { e.preventDefault(); move(e); });
+    canvas.addEventListener('touchend', end);
+
+    function clearSig() { ctx.clearRect(0, 0, canvas.width, canvas.height); }
+
+    function sync() {
+        if (event && event.target.id === 'bagSize') {
+            document.getElementById('weight').value = event.target.value;
+        }
+    }
+
+    async function generate(type) {
+        const loader = document.getElementById('loader');
+        const blueprint = document.getElementById('pdf-blueprint');
+        loader.style.display = 'block';
+
+        // 1. Fill blueprint with current data
+        const weight = parseFloat(document.getElementById('weight').value) || 0;
+        const cost = weight * 2.5;
+        document.getElementById('p-name').innerText = document.getElementById('fName').value + " " + document.getElementById('lName').value;
+        document.getElementById('p-weight').innerText = weight + " lbs";
+        document.getElementById('p-bags').innerText = document.getElementById('bags').value;
+        document.getElementById('p-cost').innerText = "$" + cost.toFixed(2);
+        document.getElementById('p-total').innerText = "$" + (cost + 25).toFixed(2);
+        document.getElementById('p-date').innerText = new Date().toLocaleString();
+
+        // 2. Adjust for Office vs Customer
+        if(type === 'Office') {
+            document.getElementById('p-header-title').style.color = "#f39c12";
+            document.getElementById('p-header-type').innerText = "OFFICE RECORD";
+            document.getElementById('office-legal-section').style.display = 'block';
+            document.getElementById('sig-section').style.display = 'block';
+            document.getElementById('p-sig-img').src = canvas.toDataURL();
+        } else {
+            document.getElementById('p-header-title').style.color = "#0066cc";
+            document.getElementById('p-header-type').innerText = "CUSTOMER RECEIPT";
+            document.getElementById('office-legal-section').style.display = 'none';
+            document.getElementById('sig-section').style.display = 'none';
+        }
+
+        // 3. FLASH RENDER (Make visible for capture, then hide)
+        blueprint.style.display = 'block';
+
+        const opt = {
+            margin: 0.5,
+            filename: `TRG_${type}_${Date.now()}.pdf`,
+            image: { type: 'jpeg', quality: 1 },
+            html2canvas: { scale: 2, useCORS: true },
+            jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
+        };
+
+        try {
+            await html2pdf().set(opt).from(blueprint).save();
+        } catch (e) {
+            alert("Error saving PDF.");
+        } finally {
+            blueprint.style.display = 'none';
+            loader.style.display = 'none';
+        }
+    }
+</script>
+</body>
+</html>
